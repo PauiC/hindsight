@@ -233,35 +233,6 @@ class TestFilterResultsByTags:
         assert len(filtered) == 1
         assert filtered[0].tags == ["a", "b", "c"]  # Has a, b, AND c
 
-    def test_all_strict_superset_observation_matches_incoming_memory_tags(self):
-        """
-        Consolidation scenario: an incoming memory with tags ['user:bob', 'session:id1']
-        uses all_strict matching to find existing observations.
-
-        An observation tagged ['user:bob', 'session:id1', 'place:online'] IS matched
-        because it contains all of the incoming memory's tags (superset).
-        This is NOT exact matching — an observation with extra tags is still a valid match.
-        """
-        # Incoming memory tags (e.g. from a new retain call)
-        incoming_tags = ["user:bob", "session:id1"]
-
-        # Candidate observations with different tag sets
-        exact_match = MockResult(["user:bob", "session:id1"])
-        superset_match = MockResult(["session:id1", "user:bob", "place:online"])
-        different_user = MockResult(["user:alice", "session:id1"])
-        missing_session = MockResult(["user:bob"])
-
-        results = [exact_match, superset_match, different_user, missing_session]
-        filtered = filter_results_by_tags(results, incoming_tags, match="all_strict")
-
-        # Both exact_match and superset_match have all incoming tags → both match
-        assert len(filtered) == 2
-        assert exact_match in filtered
-        assert superset_match in filtered
-        # different_user and missing_session are excluded because they lack at least one tag
-        assert different_user not in filtered
-        assert missing_session not in filtered
-
 
 # ============================================================================
 # Integration Tests for tags in retain/recall/reflect
@@ -496,12 +467,9 @@ async def test_reflect_with_tags_filters_memories(api_client, test_bank_id):
     # The response should mention Oscar's color (blue), not Peter's (red)
     # Note: We can check based_on facts if they're returned
     if result.get("based_on"):
-        based_on = result["based_on"]
-        memories = based_on.get("memories", []) if isinstance(based_on, dict) else []
-        fact_texts = [f["text"] for f in memories]
-        # Should use Oscar's memory (if facts are included)
-        if fact_texts:
-            assert any("Oscar" in t or "blue" in t for t in fact_texts), "Should use Oscar's memory"
+        fact_texts = [f["text"] for f in result["based_on"]]
+        # Should use Oscar's memory
+        assert any("Oscar" in t or "blue" in t for t in fact_texts), "Should use Oscar's memory"
 
 
 @pytest.mark.asyncio
@@ -662,12 +630,7 @@ async def test_student_tracking_visibility(api_client):
 
 @pytest.mark.asyncio
 async def test_list_tags_returns_all_tags(api_client):
-    """Test that list_tags returns all unique tags with counts.
-
-    Note: list_tags counts all memory units including observations.
-    Observations inherit tags from their source facts (for visibility security),
-    so counts may be higher than the number of stored memories.
-    """
+    """Test that list_tags returns all unique tags with counts."""
     bank_id = f"list_tags_test_{datetime.now().timestamp()}"
 
     # Store memories with various tags
@@ -696,19 +659,18 @@ async def test_list_tags_returns_all_tags(api_client):
     assert "limit" in result
     assert "offset" in result
 
-    # Verify tags exist with at least the expected counts
-    # Note: Counts may be higher due to observations inheriting source fact tags
+    # Verify tags and counts
     tags_map = {item["tag"]: item["count"] for item in result["items"]}
     assert "user:alice" in tags_map
-    assert tags_map["user:alice"] >= 3  # At least 3 memories have this tag
+    assert tags_map["user:alice"] == 3  # 3 memories have this tag
     assert "user:bob" in tags_map
-    assert tags_map["user:bob"] >= 1
+    assert tags_map["user:bob"] == 1
     assert "session:123" in tags_map
-    assert tags_map["session:123"] >= 1
+    assert tags_map["session:123"] == 1
     assert "session:456" in tags_map
-    assert tags_map["session:456"] >= 1
+    assert tags_map["session:456"] == 1
 
-    assert result["total"] >= 4  # At least 4 unique tags
+    assert result["total"] == 4  # 4 unique tags
 
 
 @pytest.mark.asyncio
@@ -751,15 +713,15 @@ async def test_list_tags_with_wildcard_suffix(api_client):
     """Test that list_tags filters with suffix wildcard pattern (*-admin)."""
     bank_id = f"list_tags_suffix_test_{datetime.now().timestamp()}"
 
-    # Store memories with various tags - use meaningful content for reliable fact extraction
+    # Store memories with various tags
     response = await api_client.post(
         f"/v1/default/banks/{bank_id}/memories",
         json={
             "items": [
-                {"content": "John has the role-admin permission and can manage user accounts.", "tags": ["role-admin"]},
-                {"content": "Sarah has super-admin access and can modify system settings.", "tags": ["super-admin"]},
-                {"content": "Mike is a standard role-user who can only view content.", "tags": ["role-user"]},
-                {"content": "Alice is a role-guest visitor with limited read access.", "tags": ["role-guest"]},
+                {"content": "Admin role memory for super admin.", "tags": ["role-admin"]},
+                {"content": "Super admin memory about permissions.", "tags": ["super-admin"]},
+                {"content": "User memory for standard users.", "tags": ["role-user"]},
+                {"content": "Guest memory for visitors.", "tags": ["role-guest"]},
             ]
         }
     )
@@ -919,40 +881,3 @@ async def test_list_tags_ordered_by_count(api_client):
     # common (3) should come before medium (2) which should come before rare (1)
     assert tags.index("common") < tags.index("medium")
     assert tags.index("medium") < tags.index("rare")
-
-
-@pytest.mark.asyncio
-async def test_list_memories_includes_tags(api_client, test_bank_id):
-    """Test that list memories endpoint returns tags for each memory unit.
-
-    Regression test: tags were previously omitted from the SELECT query in
-    list_memory_units, causing the memory dialog in the UI to show no tags
-    even when memories had been stored with tags.
-    """
-    tags = ["user_alice", "session_xyz", "project_alpha", "team_eng", "env_prod", "region_us"]
-
-    response = await api_client.post(
-        f"/v1/default/banks/{test_bank_id}/memories",
-        json={
-            "items": [
-                {
-                    "content": "Alice is a senior engineer on the platform team.",
-                    "tags": tags,
-                }
-            ]
-        },
-    )
-    assert response.status_code == 200
-
-    # List memories and verify all tags are returned
-    response = await api_client.get(f"/v1/default/banks/{test_bank_id}/memories/list")
-    assert response.status_code == 200
-    result = response.json()
-
-    assert result["total"] > 0
-    memory_item = next((item for item in result["items"] if "Alice" in item["text"]), None)
-    assert memory_item is not None, "Should find the stored memory"
-    assert "tags" in memory_item, "Memory item must include a 'tags' field"
-    assert set(memory_item["tags"]) == set(tags), (
-        f"All {len(tags)} tags should be returned, got: {memory_item['tags']}"
-    )

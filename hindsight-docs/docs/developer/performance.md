@@ -53,28 +53,11 @@ To maximize retention throughput:
    - **Fast**: [Groq](https://groq.com) with `gpt-oss-20b` or other openai-oss models, self-hosted models on GPU clusters (vLLM, TGI)
    - **Slow**: Standard cloud LLM providers with rate limits
 
-2. **Batch your operations**: Group related content into batch requests. Send as much data as you want in a single request — the only limit is the HTTP payload size.
+2. **Batch your operations**: Group related content into batch requests. The only limit is the HTTP payload size — Hindsight automatically splits large batches into smaller, optimized chunks under the hood, so you don't have to worry about it.
 
 3. **Use async mode for large datasets**: Queue operations in the background
 
 4. **Parallel processing**: For very large datasets, use multiple concurrent retention requests with different `document_id` values
-
-### Automatic Batch Optimization
-
-**When using async retain, Hindsight automatically handles batch sizing for you.** You don't need to manually tune batch sizes or worry about optimal chunking.
-
-How it works:
-- **Send large batches**: Submit hundreds or thousands of items in a single async retain request
-- **Automatic splitting**: Hindsight automatically splits large batches (>10,000 tokens) into optimized sub-batches
-- **Parallel processing**: Sub-batches are processed concurrently in the background
-- **Status tracking**: Parent operation aggregates status from all sub-batches
-- **Token-based**: Batching uses tiktoken for accurate token counting, not character counts
-
-Benefits:
-- Send entire documents or datasets in one API call
-- Let Hindsight optimize the processing strategy
-- Track overall progress via the parent operation status
-- No need to manually split data into small batches
 
 ### Throughput
 
@@ -102,7 +85,7 @@ The `budget` parameter controls the search depth and quality. Choose based on qu
 
 1. **Appropriate budgets**: Use lower budgets for simple queries, higher for comprehensive reasoning
 2. **Limit result tokens**: Set `max_tokens` to control response size (default: 4096)
-3. **Include chunks**: Use `include_chunks` to retrieve the raw text that generated memories when you need additional context
+3. **Include entities/chunks**: Use `include_entities` and `include_chunks` to retrieve additional context when needed — each has its own token budget
 
 ### Database Performance
 
@@ -142,7 +125,6 @@ Hindsight uses PostgreSQL with pgvector for efficient vector search:
 
 ### Cost Optimization
 - **Use efficient models**: `gpt-oss-20b` via Groq for retain — Hindsight doesn't need frontier models
-- **Enable provider Batch API**: Set `HINDSIGHT_API_RETAIN_BATCH_ENABLED=true` with async retain to cut LLM fact-extraction costs by 50% (supported on OpenAI and Groq; results delivered within 24 hours)
 - **Control token budgets**: Limit `max_tokens` for recall, use lower budgets when possible
 - **Optimize chunks**: Larger chunks (1000-2000 tokens) are more efficient than many small ones
 

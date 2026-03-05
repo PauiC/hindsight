@@ -19,30 +19,13 @@ HINDSIGHT_API_TENANT_EXTENSION=hindsight_api.extensions.builtin.tenant:ApiKeyTen
 HINDSIGHT_API_TENANT_API_KEY=your-secret-key
 ```
 
-**Built-in: SupabaseTenantExtension**
-
-Validates [Supabase](https://supabase.com) JWTs and provides multi-tenant memory isolation. Each authenticated user gets their own PostgreSQL schema (`{prefix}_{user_id}`), ensuring complete data separation. Performs local JWT verification using JWKS for optimal performance (no network call per request).
-
-```bash
-HINDSIGHT_API_TENANT_EXTENSION=hindsight_api.extensions.builtin.supabase_tenant:SupabaseTenantExtension
-HINDSIGHT_API_TENANT_SUPABASE_URL=https://your-project.supabase.co
-# Optional - only needed for legacy HS256 projects or health check
-HINDSIGHT_API_TENANT_SUPABASE_SERVICE_KEY=your-service-role-key
-```
-
-See the [source code](https://github.com/vectorize-io/hindsight/blob/main/hindsight-api/hindsight_api/extensions/builtin/supabase_tenant.py) for complete configuration options and implementation details.
-
-For other multi-tenant setups with separate schemas per tenant (e.g., custom JWT-based auth), implement a custom `TenantExtension`.
+For multi-tenant setups with separate schemas per tenant (e.g., JWT-based auth with per-tenant schemas), implement a custom `TenantExtension`.
 
 ---
 
 ### HttpExtension
 
 Adds custom HTTP endpoints under the `/ext/` path prefix. Useful for adding domain-specific APIs that integrate with Hindsight's memory engine.
-
-Provides two router methods:
-- `get_router(memory)` — returns a FastAPI router mounted at `/ext/`
-- `get_root_router(memory)` — returns a FastAPI router mounted at the application root (for well-known endpoints or other paths that must be at specific locations). Returns `None` by default.
 
 **No built-in implementation** - implement your own to add custom endpoints.
 
@@ -64,18 +47,6 @@ Hooks into retain/recall/reflect operations for validation and monitoring. Use c
 
 ```bash
 HINDSIGHT_API_OPERATION_VALIDATOR_EXTENSION=mypackage.validators:MyValidator
-```
-
----
-
-### MCPExtension
-
-Registers additional MCP (Model Context Protocol) tools on the Hindsight MCP server. Enables external packages to add custom tools without modifying core code.
-
-**No built-in implementation** - implement your own to add custom MCP tools.
-
-```bash
-HINDSIGHT_API_MCP_EXTENSION=mypackage.mcp:MyMCPExtension
 ```
 
 ---
@@ -121,7 +92,6 @@ class JwtTenantExtension(TenantExtension):
     async def authenticate(self, context: RequestContext) -> TenantContext:
         token = context.api_key
         if not token:
-            # Optional headers dict is forwarded in HTTP/MCP error responses
             raise AuthenticationError("Bearer token required")
 
         try:
@@ -132,15 +102,6 @@ class JwtTenantExtension(TenantExtension):
             return TenantContext(schema_name=f"tenant_{tenant_id}")
         except jwt.InvalidTokenError as e:
             raise AuthenticationError(str(e))
-```
-
-`AuthenticationError` accepts an optional `headers` dict that is forwarded in both HTTP and MCP error responses. This is useful for returning custom headers like `WWW-Authenticate`:
-
-```python
-raise AuthenticationError(
-    "Authorization required",
-    headers={"WWW-Authenticate": 'Bearer realm="example"'},
-)
 ```
 
 ### Example: Custom HttpExtension
@@ -165,20 +126,9 @@ class MyHttpExtension(HttpExtension):
             return {"status": "ok"}
 
         return router
-
-    def get_root_router(self, memory: MemoryEngine) -> APIRouter | None:
-        """Optional: mount routes at the application root (not under /ext/)."""
-        router = APIRouter()
-
-        @router.get("/.well-known/my-metadata")
-        async def metadata():
-            return {"version": "1.0"}
-
-        return router
 ```
 
-Routes from `get_router` are available at `/ext/hello`, `/ext/custom/{bank_id}/action`, etc.
-Routes from `get_root_router` are mounted at the app root (e.g., `/.well-known/my-metadata`).
+Routes are available at `/ext/hello`, `/ext/custom/{bank_id}/action`, etc.
 
 ### Example: Custom OperationValidatorExtension
 
@@ -209,24 +159,6 @@ class MyValidator(OperationValidatorExtension):
     async def on_retain_complete(self, result: RetainResult) -> None:
         # Log usage, update metrics, send notifications, etc.
         pass
-```
-
-### Example: Custom MCPExtension
-
-```python
-from mcp.server.fastmcp import FastMCP
-from hindsight_api.extensions import MCPExtension
-from hindsight_api.engine import MemoryEngine
-
-class MyMCPExtension(MCPExtension):
-    async def register_tools(self, mcp: FastMCP, memory: MemoryEngine) -> None:
-        @mcp.tool()
-        async def custom_search(query: str) -> str:
-            """Custom MCP tool for specialized search."""
-            # Access memory engine for operations
-            pool = await memory._get_pool()
-            # ... custom logic
-            return f"Results for: {query}"
 ```
 
 ---

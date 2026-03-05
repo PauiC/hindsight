@@ -6,5 +6,5 @@ module.exports = {
     transform: {
         '^.+\\.tsx?$': 'ts-jest',
     },
-    testTimeout: 120000,
+    testTimeout: 60000,
 };

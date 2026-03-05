@@ -60,6 +60,17 @@ async def test_full_api_workflow(api_client, test_bank_id):
     assert response.status_code == 200
     profile = response.json()
     assert "disposition" in profile
+    assert "background" in profile
+
+    # Add background
+    response = await api_client.post(
+        f"/v1/default/banks/{test_bank_id}/background",
+        json={
+            "content": "A software engineer passionate about AI and memory systems."
+        }
+    )
+    assert response.status_code == 200
+    assert "software engineer" in response.json()["background"].lower()
 
     # ================================================================
     # 2. Memory Storage
@@ -233,9 +244,7 @@ async def test_full_api_workflow(api_client, test_bank_id):
     response = await api_client.get(f"/v1/default/banks/{test_bank_id}/profile")
     assert response.status_code == 200
     updated_profile = response.json()
-    assert updated_profile["disposition"]["skepticism"] == 4
-    assert updated_profile["disposition"]["literalism"] == 3
-    assert updated_profile["disposition"]["empathy"] == 4
+    assert "software engineer" in updated_profile["background"].lower()
 
     # ================================================================
     # 8. Test Entity Endpoints
@@ -280,11 +289,11 @@ async def test_full_api_workflow(api_client, test_bank_id):
         entity_detail = response.json()
         assert "id" in entity_detail
 
-        # Test regenerate observations (deprecated - returns 410 Gone)
+        # Test regenerate observations
         response = await api_client.post(
             f"/v1/default/banks/{test_bank_id}/entities/{entity_id}/regenerate"
         )
-        assert response.status_code == 410  # Deprecated endpoint
+        assert response.status_code == 200
 
     # ================================================================
     # 9. List All Banks (should include our test bank)
@@ -528,7 +537,7 @@ async def test_delete_bank(api_client):
                 {
                     "content": "Bob is the CTO and leads the engineering team.",
                     "context": "team info",
-                    "document_id": "team-doc-2",
+                    "document_id": "team-doc-1",
                 },
             ]
         },
@@ -836,8 +845,9 @@ async def test_reflect_structured_output(api_client):
     assert response.status_code == 200
     result = response.json()
 
-    # Verify text field exists (may contain text even with structured output)
+    # Verify text field exists (empty when using structured output)
     assert "text" in result
+    assert result["text"] == ""
 
     # Verify structured output exists and has expected structure
     assert "structured_output" in result
@@ -969,12 +979,10 @@ async def test_reflect_returns_token_usage(api_client):
     assert "text" in result
     assert len(result["text"]) > 0
 
-    # Verify usage field exists and is populated (agentic reflect aggregates all LLM calls)
+    # Verify usage field exists and has expected structure
     assert "usage" in result, "Response should include 'usage' field"
     usage = result["usage"]
-
-    # Usage must be present - agentic reflect now aggregates token usage from all LLM calls
-    assert usage is not None, "Usage should not be None - reflect aggregates all LLM call usages"
+    assert usage is not None, "Usage should not be None for reflect"
     assert "input_tokens" in usage, "Usage should have 'input_tokens'"
     assert "output_tokens" in usage, "Usage should have 'output_tokens'"
     assert "total_tokens" in usage, "Usage should have 'total_tokens'"
@@ -1063,169 +1071,3 @@ async def test_retain_async_no_usage(api_client):
 
     # Usage should be None for async operations
     assert result.get("usage") is None, "Async retain should not include usage"
-
-
-@pytest.mark.asyncio
-async def test_version_endpoint_returns_correct_version(api_client):
-    """Test that the /version endpoint returns the correct API version.
-
-    The version should match the __version__ defined in hindsight_api.__init__.py
-    and should not be a hardcoded string.
-    """
-    from hindsight_api import __version__
-
-    # Call the /version endpoint
-    response = await api_client.get("/version")
-    assert response.status_code == 200
-    result = response.json()
-
-    # Verify response structure
-    assert "api_version" in result, "Response should include 'api_version' field"
-    assert "features" in result, "Response should include 'features' field"
-
-    # Verify the version matches the package version
-    assert result["api_version"] == __version__, (
-        f"API version should be {__version__}, got {result['api_version']}"
-    )
-
-    # Verify features field structure
-    features = result["features"]
-    assert "observations" in features
-    assert "mcp" in features
-    assert "worker" in features
-    assert isinstance(features["observations"], bool)
-    assert isinstance(features["mcp"], bool)
-    assert isinstance(features["worker"], bool)
-
-    print(f"Version endpoint returned: api_version={result['api_version']}, features={features}")
-
-
-@pytest.mark.asyncio
-async def test_retain_with_timestamp_async(api_client, test_bank_id):
-    """Test that async retain accepts timestamp field and serializes correctly."""
-    response = await api_client.post(
-        f"/v1/default/banks/{test_bank_id}/memories",
-        json={
-            "items": [
-                {
-                    "content": "Test memory with timestamp",
-                    "context": "test",
-                    "timestamp": "2026-01-30T11:45:00Z"
-                }
-            ],
-            "async": True
-        }
-    )
-    
-    assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
-    data = response.json()
-    assert data["success"] is True
-    assert data["async"] is True
-    assert "operation_id" in data
-    
-
-@pytest.mark.asyncio
-async def test_retain_with_timestamp_sync(api_client, test_bank_id):
-    """Test that sync retain accepts timestamp field."""
-    response = await api_client.post(
-        f"/v1/default/banks/{test_bank_id}/memories",
-        json={
-            "items": [
-                {
-                    "content": "Test memory with timestamp sync",
-                    "context": "test", 
-                    "timestamp": "2026-01-30T11:45:00Z"
-                }
-            ],
-            "async": False
-        }
-    )
-    
-    assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
-    data = response.json()
-    assert data["success"] is True
-    assert data["async"] is False
-    
-
-@pytest.mark.asyncio
-async def test_retain_with_multiple_timestamps(api_client, test_bank_id):
-    """Test that multiple items with different timestamp formats work."""
-    response = await api_client.post(
-        f"/v1/default/banks/{test_bank_id}/memories",
-        json={
-            "items": [
-                {
-                    "content": "Event 1",
-                    "timestamp": "2026-01-30T11:45:00Z"  # With Z
-                },
-                {
-                    "content": "Event 2", 
-                    "timestamp": "2026-01-30T12:00:00+00:00"  # With timezone
-                },
-                {
-                    "content": "Event 3"  # No timestamp
-                }
-            ],
-            "async": True
-        }
-    )
-    
-    assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
-    data = response.json()
-    assert data["success"] is True
-    assert data["items_count"] == 3
-
-
-@pytest.mark.asyncio
-async def test_retain_with_timestamp_async_complete_processing(api_client, test_bank_id):
-    """Test that async retain with timestamp completes full processing including fact extraction."""
-    # Submit async retain with timestamp
-    response = await api_client.post(
-        f"/v1/default/banks/{test_bank_id}/memories",
-        json={
-            "items": [
-                {
-                    "content": "The quarterly meeting was held on January 30th 2026",
-                    "context": "meetings",
-                    "timestamp": "2026-01-30T11:45:00Z"
-                }
-            ],
-            "async": True
-        }
-    )
-    
-    assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
-    data = response.json()
-    assert data["success"] is True
-    assert data["async"] is True
-    operation_id = data["operation_id"]
-    
-    # Wait for async processing to complete (poll operation status)
-    max_wait_seconds = 30
-    poll_interval = 0.5
-    elapsed = 0
-    operation_completed = False
-    
-    while elapsed < max_wait_seconds:
-        response = await api_client.get(f"/v1/default/banks/{test_bank_id}/operations/{operation_id}")
-        if response.status_code == 200:
-            op_status = response.json()
-            if op_status.get("status") == "completed":
-                operation_completed = True
-                break
-            elif op_status.get("status") == "failed":
-                raise AssertionError(f"Operation failed: {op_status.get('error_message')}")
-        
-        await asyncio.sleep(poll_interval)
-        elapsed += poll_interval
-    
-    assert operation_completed, f"Async operation did not complete within {max_wait_seconds} seconds"
-    
-    # Verify memories were actually stored
-    response = await api_client.get(
-        f"/v1/default/banks/{test_bank_id}/memories/list",
-        params={"limit": 10}
-    )
-    assert response.status_code == 200
-    items = response.json()["items"]
-    assert len(items) > 0, "Should have stored memories after async processing"

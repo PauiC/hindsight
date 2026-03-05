@@ -25,8 +25,6 @@ The skill supports two deployment modes:
 
 ## Quick Install
 
-### Option 1: Interactive Installer (Recommended)
-
 ```bash
 curl -fsSL https://hindsight.vectorize.io/get-skill | bash
 ```
@@ -56,26 +54,6 @@ curl -fsSL https://hindsight.vectorize.io/get-skill | bash -s -- --app codex
 # Direct cloud setup (skips interactive prompts for mode)
 curl -fsSL https://hindsight.vectorize.io/get-skill | bash -s -- --app claude --mode cloud
 ```
-
-### Option 2: Using add-skill
-
-If you use [add-skill](https://add-skill.org/) to manage your agent skills:
-
-```bash
-# For local mode (individual developers)
-npx add-skill vectorize-io/hindsight --skill hindsight-local
-
-# For Hindsight Cloud (teams)
-npx add-skill vectorize-io/hindsight --skill hindsight-cloud
-
-# For self-hosted Hindsight servers
-npx add-skill vectorize-io/hindsight --skill hindsight-self-hosted
-```
-
-On first use, the AI will guide you through the remaining setup:
-- **Local**: Run `uvx hindsight-embed configure` to set up your LLM provider
-- **Cloud**: Provide your API key and bank ID
-- **Self-hosted**: Provide your server URL, API key, and bank ID
 
 ## What the Skill Provides
 
@@ -161,11 +139,11 @@ uvx hindsight-embed configure
 
 ## Cloud Mode Setup
 
-Cloud mode connects to [Hindsight Cloud](https://ui.hindsight.vectorize.io/signup), allowing teams to share memories about a codebase. When one team member learns something, everyone benefits.
+Cloud mode connects to [Hindsight Cloud](https://vectorize.io/hindsight/cloud), allowing teams to share memories about a codebase. When one team member learns something, everyone benefits.
 
 ### Prerequisites
 
-1. A Hindsight Cloud account ([sign up](https://ui.hindsight.vectorize.io/signup))
+1. A Hindsight Cloud account ([request access](https://vectorize.io/hindsight/cloud))
 2. An API key from your team admin
 3. A bank ID for your project (e.g., `team-acme-frontend`)
 

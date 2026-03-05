@@ -29,11 +29,6 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'doc',
-          id: 'developer/observations',
-          label: 'Observations',
-        },
-        {
-          type: 'doc',
           id: 'developer/multilingual',
           label: 'Multilingual',
         },
@@ -81,13 +76,13 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'doc',
-          id: 'developer/api/mental-models',
-          label: 'Mental Models',
+          id: 'developer/api/memory-banks',
+          label: 'Memory Banks',
         },
         {
           type: 'doc',
-          id: 'developer/api/memory-banks',
-          label: 'Memory Banks',
+          id: 'developer/api/entities',
+          label: 'Entities',
         },
         {
           type: 'doc',
@@ -98,11 +93,6 @@ const sidebars: SidebarsConfig = {
           type: 'doc',
           id: 'developer/api/operations',
           label: 'Operations',
-        },
-        {
-          type: 'doc',
-          id: 'developer/api/webhooks',
-          label: 'Webhooks',
         },
       ],
     },
@@ -172,21 +162,8 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'doc',
-          id: 'sdks/go',
-          label: 'Go',
-          customProps: {
-            icon: "/img/icons/golang.png"
-          }
-        },
-        {
-          type: 'doc',
           id: 'sdks/cli',
           label: 'CLI',
-        },
-        {
-          type: 'doc',
-          id: 'sdks/embed',
-          label: 'Embedded Python',
         },
       ],
     },
@@ -207,44 +184,68 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'doc',
-          id: 'sdks/integrations/openclaw',
-          label: 'OpenClaw',
-        },
-        {
-          type: 'doc',
-          id: 'sdks/integrations/ai-sdk',
-          label: 'Vercel AI SDK',
-        },
-        {
-          type: 'doc',
-          id: 'sdks/integrations/chat',
-          label: 'Vercel Chat SDK',
-          customProps: {
-            icon: "/img/icons/vercel.png"
-          }
-        },
-        {
-          type: 'doc',
-          id: 'sdks/integrations/crewai',
-          label: 'CrewAI',
-          customProps: {
-            icon: "/img/icons/crewai.png"
-          }
-        },
-        {
-          type: 'doc',
-          id: 'sdks/integrations/pydantic-ai',
-          label: 'Pydantic AI',
-          customProps: {
-            icon: "/img/icons/pydanticai.png"
-          }
-        },
-        {
-          type: 'doc',
           id: 'sdks/integrations/skills',
           label: 'Skills',
         },
       ],
+    },
+  ],
+  cookbookSidebar: [
+    {
+      type: 'doc',
+      id: 'cookbook/index',
+      label: 'Overview',
+    },
+    {
+      type: 'category',
+      label: 'Recipes',
+      collapsible: false,
+      items: [
+        {
+          type: 'doc',
+          id: 'cookbook/recipes/quickstart',
+          label: 'Hindsight Quickstart',
+        },
+        {
+          type: 'doc',
+          id: 'cookbook/recipes/per-user-memory',
+          label: 'Per-User Memory',
+        },
+        {
+          type: 'doc',
+          id: 'cookbook/recipes/support-agent-shared-knowledge',
+          label: 'Support Agent with Shared Knowledge',
+        },
+        {
+          type: 'doc',
+          id: 'cookbook/recipes/litellm-memory-demo',
+          label: 'Memory with LiteLLM',
+        },
+        {
+          type: 'doc',
+          id: 'cookbook/recipes/tool-learning-demo',
+          label: 'Routing Tool Learning',
+        }
+      ],
+    },
+    {
+      type: 'category',
+      label: 'Applications',
+      collapsible: false,
+      items: [
+        {
+          type: 'doc',
+          id: 'cookbook/applications/openai-fitness-coach',
+          label: 'OpenAI Agent + Hindsight Memory Integration',
+        }
+      ],
+    },
+  ],
+  changelogSidebar: [
+    {
+      type: 'doc',
+      id: 'changelog/index',
+      label: 'Changelog',
     },
   ],
 };

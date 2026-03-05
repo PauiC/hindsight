@@ -63,7 +63,8 @@ Hindsight distinguishes between **world** facts (about others) and **experience*
 | **experience** | Conversations and events         | "I recommended Python to Alice" |
 
 
-**Note:** Observations are consolidated automatically in the background after `retain()` operations complete. This consolidation process synthesizes patterns from new facts into the bank's knowledge base.
+**Note:** Opinions aren't created during `retain()` — only during `reflect()` when the bank forms beliefs.
+This separation is important for `reflect()` — the bank can reason about what it knows versus what happened in conversations.
 
 ---
 
@@ -89,12 +90,6 @@ The same entity mentioned different ways gets unified:
 ### Context-Aware Disambiguation
 
 If "Alice" appears with "Google" and "Stanford" multiple times, a new "Alice" mentioning those is likely the same person. Hindsight uses co-occurrence patterns to disambiguate common names.
-
-### Entity Labels
-
-You can define a controlled vocabulary of `key:value` classification labels (e.g. `pedagogy:scaffolding`, `engagement:active`) that are extracted at retain time and stored as entities. Because labels become entities, they automatically link related memories in the knowledge graph and improve both semantic and keyword retrieval. Labels can optionally also write to the memory unit's tags, enabling standard tag-based filtering during recall and reflect.
-
-See [entity_labels in the bank config](/developer/api/memory-banks#entity-labels) for full configuration details.
 
 ---
 
@@ -156,15 +151,52 @@ Without this distinction, old information would either be unsearchable by date o
 
 ---
 
+## Entity Observations
+
+As facts accumulate about an entity, Hindsight synthesizes **observations** — high-level summaries that capture what's known:
+
+**From multiple facts:**
+- "Alice works at Google"
+- "Alice is a software engineer"
+- "Alice specializes in ML"
+
+**Hindsight creates:**
+- "Alice is a software engineer at Google specializing in ML"
+
+**Why it helps:** You can quickly understand an entity without reading through dozens of individual facts.
+
+---
+
 ## Tagging Memories
 
-Tags enable visibility scoping—useful when one memory bank serves multiple users but each should only see relevant memories.
+You can tag memories for filtering during recall—useful when one memory bank serves multiple users but each user should only see relevant memories.
 
-- **Item tags**: Tag individual memories with specific scopes
-- **Document tags**: Apply tags to all items in a batch
-- **Tag filtering**: Filter during recall/reflect by tags
+```python
+# Tag memories for specific users
+client.retain(
+    bank_id="my-agent",
+    items=[
+        {
+            "content": "Alice prefers morning meetings",
+            "tags": ["user_alice"]
+        }
+    ]
+)
 
-See [Retain API](./api/retain) for code examples and [Recall API](./api/recall) for filtering options.
+# Apply tags to all items in a batch
+client.retain(
+    bank_id="my-agent",
+    document_tags=["session_123", "user_alice"],  # Applied to all items
+    items=[
+        {"content": "Alice discussed the project timeline"},
+        {"content": "Alice mentioned she needs help with Python"}
+    ]
+)
+```
+
+During recall, use `tags_match` to control matching:
+- `"any"` (default): OR matching - returns memories where **any** tag overlaps
+- `"all"`: AND matching - returns memories containing **all** specified tags
 
 ---
 
@@ -176,53 +208,15 @@ After `retain()` completes:
 - **Unified entities** that resolve different name variations
 - **Knowledge graph** with entity, temporal, semantic, and causal links
 - **Temporal grounding** for both historical and recency-based queries
+- **Background processing** that generates entity summaries
 - **Optional tags** for filtering during recall
 
 All stored in your isolated **memory bank**, ready for `recall()` and `reflect()`.
 
 ---
 
-## Steering Extraction with a Mission
-
-By default, `retain()` extracts all significant facts from the content. You can narrow this focus with a **retain mission** (`retain_mission`) — a plain-language description of what this bank should pay attention to.
-
-```
-e.g. Always include technical decisions, API design choices, and architectural trade-offs.
-     Ignore meeting logistics, greetings, and social exchanges.
-```
-
-The mission is injected into the extraction prompt alongside the built-in rules — it steers the LLM without replacing the extraction logic. It works with any extraction mode (`concise`, `verbose`, `custom`).
-
-For finer control, you can also change the **extraction mode**:
-
-| Mode | When to use |
-|------|-------------|
-| `concise` *(default)* | General-purpose — selective, fast |
-| `verbose` | When you need richer facts with full context and relationships |
-| `custom` | When you want to write your own extraction rules entirely |
-
-Set `retain_mission` and `retain_extraction_mode` via the [bank config API](/developer/api/memory-banks#retain-configuration) or the [`HINDSIGHT_API_RETAIN_MISSION`](/developer/configuration#retain) environment variable.
-
----
-
-## Observation Consolidation
-
-After `retain()` completes, Hindsight automatically triggers **observation consolidation** in the background. This process:
-
-1. Analyzes new facts against existing observations
-2. Creates new observations when patterns emerge
-3. Refines existing observations with new evidence
-4. Tracks which facts support each observation
-
-This happens asynchronously — your `retain()` call returns immediately while consolidation runs in the background.
-
-See [Observations](./observations) for details on how consolidation works.
-
----
-
 ## Next Steps
 
-- [**Observations**](./observations) — How knowledge is consolidated after retain
 - [**Recall**](./retrieval) — How multi-strategy search retrieves relevant memories
-- [**Reflect**](./reflect) — How the agentic loop uses observations
-- [**Retain API**](./api/retain) — Code examples and parameters
+- [**Reflect**](./reflect) — How disposition influences reasoning and opinion formation
+- [API Reference](./api/retain) — Code examples for retaining memories

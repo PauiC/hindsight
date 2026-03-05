@@ -75,20 +75,18 @@ results = client.recall(
     types=["world"]  # Only world facts
 )
 
-# Include source chunks for more context
+# Include entity information
 results = client.recall(
     bank_id="my-bank",
     query="Tell me about Alice",
-    include_chunks=True,
-    max_chunk_tokens=500
+    include_entities=True,
+    max_entity_tokens=500
 )
 
-# Check chunk details (chunks are on response level, keyed by memory ID)
-for result in results.results:
-    print(f"Memory: {result.text}")
-    if results.chunks and result.id in results.chunks:
-        chunk = results.chunks[result.id]
-        print(f"  Source: {chunk.text[:100]}...")
+# Check entity details
+for entity_id, entity in (results.entities or {}).items():
+    print(f"Entity: {entity.canonical_name}")
+    print(f"Observations: {entity.observations}")
 # [/docs:main-recall]
 
 
@@ -100,23 +98,21 @@ for result in results.results:
 # Basic reflect
 response = client.reflect(
     bank_id="my-bank",
-    query="Should we adopt TypeScript for our backend?",
-    include_facts=True,
+    query="Should we adopt TypeScript for our backend?"
 )
 
 print(response.text)
-print("\nBased on:", len(response.based_on.memories if response.based_on else []), "facts")
+print("\nBased on:", len(response.based_on or []), "facts")
 
 # Reflect with options
 response = client.reflect(
     bank_id="my-bank",
     query="What are Alice's strengths for the team lead role?",
-    budget="high",  # More thorough reasoning
-    include_facts=True,
+    budget="high"  # More thorough reasoning
 )
 
 # See which facts influenced the response
-for fact in (response.based_on.memories if response.based_on else []):
+for fact in response.based_on or []:
     print(f"- {fact.text}")
 # [/docs:main-reflect]
 

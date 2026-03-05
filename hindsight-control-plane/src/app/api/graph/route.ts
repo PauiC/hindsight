@@ -14,8 +14,6 @@ export async function GET(request: NextRequest) {
     const type = searchParams.get("type") || searchParams.get("fact_type") || undefined;
     const limitParam = searchParams.get("limit");
     const limit = limitParam ? parseInt(limitParam, 10) : undefined;
-    const q = searchParams.get("q") || undefined;
-    const tags = searchParams.getAll("tags");
 
     const response = await sdk.getGraph({
       client: lowLevelClient,
@@ -23,19 +21,8 @@ export async function GET(request: NextRequest) {
       query: {
         type: type,
         limit: limit,
-        q,
-        tags: tags.length > 0 ? tags : undefined,
-        tags_match: tags.length > 0 ? "all_strict" : undefined,
       },
     });
-
-    if (response.error || !response.data) {
-      console.error("Graph API error:", response.error);
-      return NextResponse.json(
-        { error: response.error || "Failed to fetch graph data" },
-        { status: 500 }
-      );
-    }
 
     return NextResponse.json(response.data, { status: 200 });
   } catch (error) {

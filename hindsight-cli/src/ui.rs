@@ -172,11 +172,8 @@ pub fn print_think_response(response: &ReflectResponse) {
     println!("{}", response.text);
     println!();
 
-    if let Some(based_on) = &response.based_on {
-        let count = based_on.memories.len();
-        if count > 0 {
-            println!("{}", dim(&format!("Based on {} memory units", count)));
-        }
+    if !response.based_on.is_empty() {
+        println!("{}", dim(&format!("Based on {} memory units", response.based_on.len())));
     }
 
     // Display structured output if present
@@ -325,10 +322,10 @@ pub fn print_disposition(profile: &BankProfileResponse) {
     println!("{} {}", dim("Name:"), gradient_start(&profile.name));
     println!();
 
-    // Print mission if available
-    if !profile.mission.is_empty() {
-        println!("{}", gradient_mid("Mission:"));
-        for line in profile.mission.lines() {
+    // Print background if available
+    if !profile.background.is_empty() {
+        println!("{}", gradient_mid("Background:"));
+        for line in profile.background.lines() {
             println!("{}", line);
         }
         println!();

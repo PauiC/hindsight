@@ -5,7 +5,6 @@ import { client } from "@/lib/api";
 import { useBank } from "@/lib/bank-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { toast } from "sonner";
 import {
   Select,
   SelectContent,
@@ -33,7 +32,7 @@ import JsonView from "react18-json-view";
 import "react18-json-view/src/style.css";
 import { MemoryDetailPanel } from "./memory-detail-panel";
 
-type FactType = "world" | "experience" | "observation";
+type FactType = "world" | "experience" | "opinion";
 type Budget = "low" | "mid" | "high";
 type TagsMatch = "any" | "all" | "any_strict" | "all_strict";
 type ViewMode = "results" | "trace" | "json";
@@ -56,7 +55,6 @@ export function SearchDebugView() {
   const [results, setResults] = useState<any[] | null>(null);
   const [entities, setEntities] = useState<any[] | null>(null);
   const [chunks, setChunks] = useState<any[] | null>(null);
-  const [observations, setObservations] = useState<any[] | null>(null);
   const [trace, setTrace] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("results");
@@ -100,21 +98,14 @@ export function SearchDebugView() {
 
   const runSearch = async () => {
     if (!currentBank) {
-      toast.error("Validation error", {
-        description: "Please select a memory bank first",
-      });
+      alert("Please select a memory bank first");
       return;
     }
 
-    if (!query) {
-      return;
-    }
-
-    // Must select at least one type
-    if (factTypes.length === 0) {
-      toast.error("Validation error", {
-        description: "Please select at least one type (World, Experience, or Observations)",
-      });
+    if (!query || factTypes.length === 0) {
+      if (factTypes.length === 0) {
+        alert("Please select at least one fact type");
+      }
       return;
     }
 
@@ -147,11 +138,11 @@ export function SearchDebugView() {
       setResults(data.results || []);
       setEntities(data.entities || null);
       setChunks(data.chunks || null);
-      setObservations(data.observations || null);
       setTrace(data.trace || null);
       setViewMode("results");
     } catch (error) {
-      // Error toast is shown automatically by the API client interceptor
+      console.error("Error running search:", error);
+      alert("Error running search: " + (error as Error).message);
     } finally {
       setLoading(false);
     }
@@ -201,7 +192,7 @@ export function SearchDebugView() {
             <div className="flex items-center gap-4">
               <span className="text-sm font-medium text-muted-foreground">Types:</span>
               <div className="flex gap-3">
-                {(["world", "experience"] as FactType[]).map((ft) => (
+                {(["world", "experience", "opinion"] as FactType[]).map((ft) => (
                   <label key={ft} className="flex items-center gap-2 cursor-pointer">
                     <Checkbox
                       checked={factTypes.includes(ft)}
@@ -210,13 +201,6 @@ export function SearchDebugView() {
                     <span className="text-sm capitalize">{ft}</span>
                   </label>
                 ))}
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <Checkbox
-                    checked={factTypes.includes("observation")}
-                    onCheckedChange={() => toggleFactType("observation")}
-                  />
-                  <span className="text-sm">Observations</span>
-                </label>
               </div>
             </div>
 
@@ -363,90 +347,55 @@ export function SearchDebugView() {
 
           {/* Results View */}
           {viewMode === "results" && (
-            <div className="space-y-4">
-              {/* Observations Section */}
-              {observations && observations.length > 0 && (
-                <Card className="border-orange-500/30 bg-orange-500/5">
-                  <CardHeader className="py-3">
-                    <CardTitle className="text-base flex items-center gap-2">
-                      <Database className="h-4 w-4 text-orange-500" />
-                      <span>Observations</span>
-                      <span className="text-xs text-muted-foreground">({observations.length})</span>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="pt-0 space-y-2">
-                    {observations.map((obs: any, idx: number) => (
-                      <div
-                        key={obs.id || idx}
-                        className="p-3 bg-background rounded-lg border border-orange-500/20"
-                      >
-                        <p className="text-sm text-foreground">{obs.text}</p>
-                        <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
-                          <span className="px-2 py-0.5 rounded bg-orange-500/10 text-orange-600">
-                            Observation
-                          </span>
-                          <span>Proof count: {obs.proof_count || 1}</span>
-                          <span>Relevance: {(obs.relevance || 0).toFixed(3)}</span>
-                        </div>
-                      </div>
-                    ))}
+            <div className="space-y-3">
+              {results.length === 0 ? (
+                <Card>
+                  <CardContent className="flex flex-col items-center justify-center py-12">
+                    <Search className="h-12 w-12 text-muted-foreground mb-4" />
+                    <p className="text-muted-foreground">No memories found for this query.</p>
                   </CardContent>
                 </Card>
-              )}
+              ) : (
+                results.map((result: any, idx: number) => {
+                  const visit = trace?.visits?.find((v: any) => v.node_id === result.id);
+                  const score = visit ? visit.weights.final_weight : result.score || 0;
 
-              {/* Memories Section */}
-              <div className="space-y-3">
-                {results.length === 0 && (!observations || observations.length === 0) ? (
-                  <Card>
-                    <CardContent className="flex flex-col items-center justify-center py-12">
-                      <Search className="h-12 w-12 text-muted-foreground mb-4" />
-                      <p className="text-muted-foreground">No memories found for this query.</p>
-                    </CardContent>
-                  </Card>
-                ) : (
-                  results.map((result: any, idx: number) => {
-                    const visit = trace?.visits?.find((v: any) => v.node_id === result.id);
-                    const score = visit ? visit.weights.final_weight : result.score || 0;
-
-                    return (
-                      <Card
-                        key={idx}
-                        className="cursor-pointer hover:border-primary/50 transition-colors"
-                        onClick={() => setSelectedMemory(result)}
-                      >
-                        <CardContent className="py-4">
-                          <div className="flex items-start gap-4">
-                            <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                              <span className="text-sm font-semibold text-primary">{idx + 1}</span>
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-foreground">{result.text}</p>
-                              <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                                <span className="px-2 py-0.5 rounded bg-muted capitalize">
-                                  {result.type || "world"}
-                                </span>
-                                {result.context && (
-                                  <span className="truncate max-w-xs">{result.context}</span>
-                                )}
-                                {result.occurred_start && (
-                                  <span>
-                                    {new Date(result.occurred_start).toLocaleDateString()}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex-shrink-0 text-right">
-                              <div className="text-sm font-semibold">{score.toFixed(3)}</div>
-                              <div className="text-xs text-muted-foreground">score</div>
-                            </div>
-                            <ChevronRight className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+                  return (
+                    <Card
+                      key={idx}
+                      className="cursor-pointer hover:border-primary/50 transition-colors"
+                      onClick={() => setSelectedMemory(result)}
+                    >
+                      <CardContent className="py-4">
+                        <div className="flex items-start gap-4">
+                          <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+                            <span className="text-sm font-semibold text-primary">{idx + 1}</span>
                           </div>
-                        </CardContent>
-                      </Card>
-                    );
-                  })
-                )}
-              </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-foreground">{result.text}</p>
+                            <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
+                              <span className="px-2 py-0.5 rounded bg-muted capitalize">
+                                {result.type || "world"}
+                              </span>
+                              {result.context && (
+                                <span className="truncate max-w-xs">{result.context}</span>
+                              )}
+                              {result.occurred_start && (
+                                <span>{new Date(result.occurred_start).toLocaleDateString()}</span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex-shrink-0 text-right">
+                            <div className="text-sm font-semibold">{score.toFixed(3)}</div>
+                            <div className="text-xs text-muted-foreground">score</div>
+                          </div>
+                          <ChevronRight className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })
+              )}
             </div>
           )}
 
@@ -1014,7 +963,6 @@ export function SearchDebugView() {
                       results,
                       ...(entities && { entities }),
                       ...(chunks && { chunks }),
-                      ...(observations && { observations }),
                       trace,
                     }}
                     collapsed={2}

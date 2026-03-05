@@ -1,10 +1,10 @@
 ---
-sidebar_position: 4
+sidebar_position: 3
 ---
 
 # CLI Reference
 
-The Hindsight CLI provides command-line access to memory operations and bank management. All commands follow the [OpenAPI specification](/api-reference), so you can use `--help` on any command to see all available options.
+The Hindsight CLI provides command-line access to memory operations and bank management.
 
 ## Installation
 
@@ -23,12 +23,8 @@ hindsight configure
 # Or set directly
 hindsight configure --api-url http://localhost:8888
 
-# With API key for authentication
-hindsight configure --api-url http://localhost:8888 --api-key your-api-key
-
-# Or use environment variables (highest priority)
+# Or use environment variable (highest priority)
 export HINDSIGHT_API_URL=http://localhost:8888
-export HINDSIGHT_API_KEY=your-api-key
 ```
 
 ## Core Commands
@@ -78,7 +74,7 @@ hindsight memory recall <bank_id> "hiking recommendations" \
   --max-tokens 8192
 
 # Filter by fact type
-hindsight memory recall <bank_id> "query" --fact-type world,observation
+hindsight memory recall <bank_id> "query" --fact-type world,opinion
 
 # Show trace information
 hindsight memory recall <bank_id> "query" --trace
@@ -124,10 +120,13 @@ hindsight bank stats <bank_id>
 hindsight bank name <bank_id> "My Assistant"
 ```
 
-### Set Mission
+### Set Background
 
 ```bash
-hindsight bank mission <bank_id> "I am a helpful AI assistant interested in technology"
+hindsight bank background <bank_id> "I am a helpful AI assistant interested in technology"
+
+# Skip automatic disposition inference
+hindsight bank background <bank_id> "Background text" --no-update-disposition
 ```
 
 ## Document Management
@@ -151,6 +150,9 @@ hindsight entity list <bank_id>
 
 # Get entity details
 hindsight entity get <bank_id> <entity_id>
+
+# Regenerate entity observations
+hindsight entity regenerate <bank_id> <entity_id>
 ```
 
 ## Output Formats
@@ -207,7 +209,7 @@ The explorer provides an interactive terminal interface to:
 - **Browse memory banks** — View all banks and their statistics
 - **Search memories** — Run recall queries with real-time results
 - **Inspect entities** — Explore the knowledge graph and entity relationships
-- **View facts** — Browse world facts, experiences, and observations
+- **View facts** — Browse world facts, experiences, and opinions
 - **Navigate documents** — See source documents and their extracted memories
 
 ### Keyboard Shortcuts

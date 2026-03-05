@@ -83,7 +83,7 @@ for (const r of response.results) {
 
 // With options
 const response = await client.recall('my-bank', 'What does Alice do?', {
-    types: ['world', 'observation'],  // Filter by fact type
+    types: ['world', 'opinion'],  // Filter by fact type
     maxTokens: 4096,
     budget: 'high',  // 'low', 'mid', or 'high'
 });
@@ -107,7 +107,7 @@ console.log(answer.text);       // Generated response
 ```typescript
 await client.createBank('my-bank', {
     name: 'Assistant',
-    mission: "You're a helpful AI assistant - keep track of user preferences and conversation history.",
+    background: 'I am a helpful AI assistant',
     disposition: {
         skepticism: 3,   // 1-5: trusting to skeptical
         literalism: 3,   // 1-5: flexible to literal

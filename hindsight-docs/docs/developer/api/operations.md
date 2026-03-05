@@ -25,7 +25,10 @@ Support for external streaming platforms like Kafka for scale-out processing is 
 | Operation | Trigger | Description |
 |-----------|---------|-------------|
 | **batch_retain** | `retain_batch` with `async=True` | Processes large content batches in the background |
-| **consolidate** | After `retain` | Consolidates new facts into observations |
+| **form_opinion** | After each `reflect` call | Extracts and stores new opinions formed during reflection |
+| **reinforce_opinion** | After `retain` | Updates opinion confidence based on new supporting evidence |
+| **access_count_update** | After `recall` | Tracks which memories are accessed for relevance scoring |
+| **regenerate_observations** | Bank profile update | Regenerates entity observations when disposition changes |
 
 ## Async Retain Example
 
@@ -91,4 +94,5 @@ Response:
 ## Next Steps
 
 - [**Documents**](./documents) — Track document sources
+- [**Entities**](./entities) — Monitor entity tracking
 - [**Memory Banks**](./memory-banks) — Configure bank settings

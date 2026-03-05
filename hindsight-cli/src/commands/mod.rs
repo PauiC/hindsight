@@ -1,11 +1,6 @@
 pub mod bank;
-pub mod chunk;
-pub mod directive;
+pub mod memory;
 pub mod document;
 pub mod entity;
-pub mod explore;
-pub mod health;
-pub mod memory;
 pub mod operation;
-pub mod mental_model;
-pub mod tag;
+pub mod explore;

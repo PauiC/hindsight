@@ -3,52 +3,21 @@
  * Configured to connect to the dataplane API server.
  */
 
-import {
-  HindsightClient,
-  HindsightError,
-  createClient,
-  createConfig,
-  sdk,
-} from "@vectorize-io/hindsight-client";
+import { HindsightClient, createClient, createConfig, sdk } from "@vectorize-io/hindsight-client";
 
-export const DATAPLANE_URL = process.env.HINDSIGHT_CP_DATAPLANE_API_URL || "http://localhost:8888";
-const DATAPLANE_API_KEY = process.env.HINDSIGHT_CP_DATAPLANE_API_KEY || "";
-
-/**
- * Auth headers for direct fetch calls to the dataplane API.
- */
-export function getDataplaneHeaders(extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = { ...extra };
-  if (DATAPLANE_API_KEY) {
-    headers["Authorization"] = `Bearer ${DATAPLANE_API_KEY}`;
-  }
-  return headers;
-}
+const DATAPLANE_URL = process.env.HINDSIGHT_CP_DATAPLANE_API_URL || "http://localhost:8888";
 
 /**
  * High-level client with convenience methods
  */
-export const hindsightClient = new HindsightClient({
-  baseUrl: DATAPLANE_URL,
-  apiKey: DATAPLANE_API_KEY || undefined,
-});
+export const hindsightClient = new HindsightClient({ baseUrl: DATAPLANE_URL });
 
 /**
  * Low-level client for direct SDK access
  */
-export const lowLevelClient = createClient(
-  createConfig({
-    baseUrl: DATAPLANE_URL,
-    headers: DATAPLANE_API_KEY ? { Authorization: `Bearer ${DATAPLANE_API_KEY}` } : undefined,
-  })
-);
+export const lowLevelClient = createClient(createConfig({ baseUrl: DATAPLANE_URL }));
 
 /**
  * Export SDK functions for direct API access
  */
 export { sdk };
-
-/**
- * Export HindsightError for error handling
- */
-export { HindsightError };

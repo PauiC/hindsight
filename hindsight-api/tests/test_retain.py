@@ -16,6 +16,7 @@ async def test_retain_with_chunks(memory, request_context):
     Test that retain function:
     1. Stores facts with associated chunks
     2. Recall returns chunk_id for each fact
+    3. Recall with include_entities=True also works (for compatibility)
     """
     bank_id = f"test_chunks_{datetime.now(timezone.utc).timestamp()}"
     document_id = "test_doc_123"
@@ -55,6 +56,7 @@ async def test_retain_with_chunks(memory, request_context):
             budget=Budget.LOW,
             max_tokens=500,
             fact_type=["world"],  # Search for world facts
+            include_entities=False,  # Disable entities for simpler test
             include_chunks=True,  # Enable chunks
             max_chunk_tokens=8192,
             request_context=request_context,
@@ -144,6 +146,7 @@ async def test_chunks_and_entities_follow_fact_order(memory, request_context):
             budget=Budget.MID,
             max_tokens=1000,
             fact_type=["world"],
+            include_entities=True,
             include_chunks=True,
             max_chunk_tokens=8192,
             request_context=request_context,
@@ -276,7 +279,6 @@ async def test_event_date_storage(memory, request_context):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(reason="LLM date extraction from content is non-deterministic", strict=False)
 async def test_temporal_ordering(memory, request_context):
     """
     Test that facts can be stored and retrieved with correct temporal ordering.
@@ -463,7 +465,7 @@ async def test_occurred_dates_not_defaulted(memory, request_context):
             query="Tell me about Alice",
             budget=Budget.LOW,
             max_tokens=500,
-            fact_type=["world", "experience"],
+            fact_type=["world", "opinion"],
             request_context=request_context,
         )
 
@@ -586,125 +588,6 @@ async def test_mentioned_at_from_context_string(memory, request_context):
             print(f"⚠ LLM did not extract date from context, fell back to now(): {mentioned_dt}")
 
         print(f"✓ mentioned_at is always set (never None)")
-
-    finally:
-        await memory.delete_bank(bank_id, request_context=request_context)
-
-
-# ============================================================
-# No Timestamp Tests
-# ============================================================
-
-
-@pytest.mark.asyncio
-async def test_retain_no_timestamp(memory, request_context):
-    """
-    Test retaining content with explicit "no timestamp" sentinel.
-
-    When event_date=None is passed explicitly in the dict (i.e. caller opted into
-    no timestamp), mentioned_at should be NULL in the DB rather than defaulting to now().
-    """
-    bank_id = f"test_no_timestamp_{datetime.now(timezone.utc).timestamp()}"
-
-    try:
-        # Use retain_batch_async with explicit event_date=None key to signal "no timestamp"
-        unit_ids_list = await memory.retain_batch_async(
-            bank_id=bank_id,
-            contents=[
-                {
-                    "content": "The capital of France is Paris. The Eiffel Tower is located in Paris.",
-                    "context": "general knowledge",
-                    "event_date": None,  # Explicit sentinel: no timestamp
-                }
-            ],
-            request_context=request_context,
-        )
-
-        assert len(unit_ids_list) > 0, "Should create at least one batch result"
-        unit_ids = unit_ids_list[0]
-        assert len(unit_ids) > 0, "Should have extracted and stored facts"
-
-        # Recall the facts
-        result = await memory.recall_async(
-            bank_id=bank_id,
-            query="Where is the Eiffel Tower?",
-            budget=Budget.LOW,
-            max_tokens=500,
-            fact_type=["world"],
-            request_context=request_context,
-        )
-
-        assert len(result.results) > 0, "Should recall the stored fact"
-
-        # All temporal fields should be None for temporally agnostic content
-        for fact in result.results:
-            assert fact.mentioned_at is None, (
-                f"mentioned_at should be None for no-timestamp content, got {fact.mentioned_at}"
-            )
-
-        print(f"\n✓ Test passed: mentioned_at is None for {len(result.results)} fact(s)")
-
-    finally:
-        await memory.delete_bank(bank_id, request_context=request_context)
-
-
-@pytest.mark.asyncio
-async def test_retain_omit_timestamp_defaults_to_now(memory, request_context):
-    """
-    Backward-compatibility regression test: omitting event_date still stores a real datetime.
-
-    When event_date is absent from the content dict (key not present), the orchestrator
-    should default to utcnow() — preserving existing behavior.
-    """
-    bank_id = f"test_default_timestamp_{datetime.now(timezone.utc).timestamp()}"
-    before = datetime.now(timezone.utc)
-
-    try:
-        # Omit event_date entirely — should default to now()
-        unit_ids_list = await memory.retain_batch_async(
-            bank_id=bank_id,
-            contents=[
-                {
-                    "content": "Alice is a software engineer who loves Python.",
-                    "context": "profile",
-                    # event_date intentionally omitted
-                }
-            ],
-            request_context=request_context,
-        )
-
-        after = datetime.now(timezone.utc)
-
-        assert len(unit_ids_list) > 0
-        unit_ids = unit_ids_list[0]
-        assert len(unit_ids) > 0, "Should have extracted and stored facts"
-
-        # Recall and verify mentioned_at is a real datetime close to now
-        result = await memory.recall_async(
-            bank_id=bank_id,
-            query="Who is Alice?",
-            budget=Budget.LOW,
-            max_tokens=500,
-            fact_type=["world"],
-            request_context=request_context,
-        )
-
-        assert len(result.results) > 0, "Should recall the fact"
-        fact = result.results[0]
-
-        assert fact.mentioned_at is not None, "mentioned_at should be set when event_date is omitted"
-
-        if isinstance(fact.mentioned_at, str):
-            mentioned_dt = datetime.fromisoformat(fact.mentioned_at.replace("Z", "+00:00"))
-        else:
-            mentioned_dt = fact.mentioned_at
-
-        # Should be within 60s of when we ran the test
-        assert before <= mentioned_dt <= after + timedelta(seconds=60), (
-            f"mentioned_at {mentioned_dt} should be close to now ({before} – {after})"
-        )
-
-        print(f"\n✓ Test passed: mentioned_at={mentioned_dt} is a real datetime (backward compat)")
 
     finally:
         await memory.delete_bank(bank_id, request_context=request_context)
@@ -2175,264 +2058,3 @@ async def test_user_provided_entities(memory, request_context):
 
     finally:
         await memory.delete_bank(bank_id, request_context=request_context)
-
-
-def test_recall_result_model_empty_construction():
-    """
-    Test that RecallResultModel can be constructed with empty results.
-
-    This is a regression test for the bug where constructing an empty RecallResultModel
-    would cause an UnboundLocalError because RecallResult was imported as RecallResultModel
-    but the code mistakenly used the wrong name.
-
-    The fix ensures RecallResultModel is used consistently throughout memory_engine.py.
-    """
-    from hindsight_api.engine.response_models import RecallResult
-
-    # This should not raise any errors
-    result = RecallResult(results=[], entities={}, chunks={})
-
-    assert result is not None, "Should create a result object"
-    assert result.results == [], "Should have empty results"
-    assert result.entities == {}, "Should have empty entities"
-    assert result.chunks == {}, "Should have empty chunks"
-
-    logger.info("✓ RecallResult empty construction works correctly")
-
-
-@pytest.mark.asyncio
-async def test_custom_extraction_mode():
-    """
-    Test that custom extraction mode uses custom guidelines from env variable.
-
-    This test verifies that when HINDSIGHT_API_RETAIN_EXTRACTION_MODE=custom and
-    HINDSIGHT_API_RETAIN_CUSTOM_INSTRUCTIONS is set, the fact extraction uses the
-    custom guidelines while keeping structural parts intact.
-    """
-    import os
-    from hindsight_api import LLMConfig
-    from hindsight_api.engine.retain.fact_extraction import extract_facts_from_text
-    from hindsight_api.config import clear_config_cache, _get_raw_config
-
-    # Save original env vars
-    original_mode = os.getenv("HINDSIGHT_API_RETAIN_EXTRACTION_MODE")
-    original_instructions = os.getenv("HINDSIGHT_API_RETAIN_CUSTOM_INSTRUCTIONS")
-
-    try:
-        # Set custom extraction mode with challenging language-specific guidelines
-        os.environ["HINDSIGHT_API_RETAIN_EXTRACTION_MODE"] = "custom"
-        os.environ["HINDSIGHT_API_RETAIN_CUSTOM_INSTRUCTIONS"] = """ONLY extract facts that are in ITALIAN language.
-
-DO NOT extract:
-❌ Facts in English
-❌ Facts in any other language besides Italian
-
-If the text contains both Italian and English content, extract ONLY the Italian facts."""
-
-        # Clear config cache to pick up new env vars
-        clear_config_cache()
-
-        # Test content with BOTH Italian (should extract) and English (should NOT extract) facts
-        # This is a much harder test than filtering greetings
-        text = """
-        The team discussed the new architecture. We will use microservices.
-
-        Il database PostgreSQL ha ridotto la latenza delle query del 60%.
-        Alice ha suggerito di usare il connection pooling per migliorare le prestazioni.
-
-        Bob mentioned that the API endpoint is ready for testing.
-        The deployment pipeline has been updated to use Kubernetes.
-
-        Marco ha completato la revisione del codice e ha approvato le modifiche.
-        Il sistema di autenticazione è stato migrato a OAuth 2.0.
-        """
-
-        llm_config = LLMConfig.for_memory()
-
-        facts, _, _ = await extract_facts_from_text(
-            text=text,
-            event_date=datetime(2024, 1, 15, tzinfo=timezone.utc),
-            context="team meeting notes",
-            llm_config=llm_config,
-            agent_name="TestUser",
-            config=_get_raw_config(),
-        )
-
-        logger.info(f"\nExtracted {len(facts)} facts with custom mode (Italian only):")
-        for i, fact in enumerate(facts):
-            logger.info(f"  {i+1}. {fact.fact}")
-
-        assert len(facts) > 0, "Should extract at least one Italian fact"
-
-        # All facts text
-        all_facts_text = " ".join([f.fact for f in facts])
-
-        # Should HAVE Italian content
-        italian_keywords = ["postgresql", "latenza", "query", "alice", "connection pooling", "prestazioni",
-                          "marco", "revisione", "codice", "autenticazione", "oauth"]
-        has_italian = any(keyword in all_facts_text.lower() for keyword in italian_keywords)
-        assert has_italian, f"Should extract Italian facts. Got: {all_facts_text}"
-
-        # Should NOT have English-only content
-        # These are facts that appear ONLY in English sections
-        english_only_keywords = ["microservices", "bob", "api endpoint", "testing", "deployment pipeline", "kubernetes"]
-
-        # Check if facts contain English-only content (this would be wrong)
-        facts_lower = all_facts_text.lower()
-        found_english_only = [kw for kw in english_only_keywords if kw in facts_lower]
-
-        if found_english_only:
-            logger.warning(f"⚠ Found English-only keywords in facts: {found_english_only}")
-            logger.warning(f"  Facts: {all_facts_text}")
-            logger.warning(f"  This may indicate the LLM is not strictly following language-specific custom guidelines")
-            # Log but don't fail - LLM behavior can vary
-        else:
-            logger.info("✓ Successfully extracted only Italian facts, ignored English facts")
-
-        # At least verify we have some Italian indicators
-        italian_indicators = ["latenza", "prestazioni", "revisione", "codice", "autenticazione"]
-        italian_count = sum(1 for ind in italian_indicators if ind in facts_lower)
-
-        assert italian_count >= 1, \
-            f"Should extract facts with Italian words. Found {italian_count} Italian indicators in: {all_facts_text}"
-
-        logger.info("✓ Custom extraction mode works with language-specific guidelines")
-        logger.info(f"✓ Extracted {len(facts)} Italian facts, found {italian_count} Italian indicators")
-
-    finally:
-        # Restore original env vars
-        if original_mode is not None:
-            os.environ["HINDSIGHT_API_RETAIN_EXTRACTION_MODE"] = original_mode
-        else:
-            os.environ.pop("HINDSIGHT_API_RETAIN_EXTRACTION_MODE", None)
-
-        if original_instructions is not None:
-            os.environ["HINDSIGHT_API_RETAIN_CUSTOM_INSTRUCTIONS"] = original_instructions
-        else:
-            os.environ.pop("HINDSIGHT_API_RETAIN_CUSTOM_INSTRUCTIONS", None)
-
-        # Clear cache again to restore original config
-        clear_config_cache()
-
-
-@pytest.mark.asyncio
-async def test_retain_batch_with_per_item_tags_on_document(memory, request_context):
-    """
-    Test that per-item tags are correctly stored on documents.
-
-    This test verifies the fix for a bug where per-item tags in content dictionaries
-    were not being merged and passed to document tracking, causing tags to be lost
-    even though they were correctly sent through the API.
-
-    Without the fix, this test would fail because:
-    - Tags are correctly passed in the content dict
-    - Tags are correctly stored on memory_units (facts)
-    - BUT tags were NOT stored on the document record itself
-    """
-    bank_id = f"test_doc_tags_{datetime.now(timezone.utc).timestamp()}"
-    document_id = "app-state-testuser"
-
-    try:
-        # Retain content with per-item tags (simulating the TasteAI use case)
-        contents = [
-            {
-                "content": '{"username":"testuser","meals":[],"preferences":{"nickname":"testuser"}}',
-                "document_id": document_id,
-                "tags": ["user:testuser", "app-type:taste-ai"],
-            }
-        ]
-
-        result = await memory.retain_batch_async(
-            bank_id=bank_id,
-            contents=contents,
-            request_context=request_context,
-        )
-
-        assert len(result) > 0, "Should have retained content"
-        print(f"\n=== Retained content with tags ===")
-
-        # Retrieve the document
-        doc = await memory.get_document(
-            document_id=document_id,
-            bank_id=bank_id,
-            request_context=request_context,
-        )
-
-        assert doc is not None, "Document should exist"
-        assert "tags" in doc, "Document should have tags field"
-
-        # This is the critical assertion - tags should be stored on the document
-        doc_tags = doc["tags"] or []
-        print(f"Document tags: {doc_tags}")
-
-        assert "user:testuser" in doc_tags, \
-            f"Document should have 'user:testuser' tag, but got: {doc_tags}"
-        assert "app-type:taste-ai" in doc_tags, \
-            f"Document should have 'app-type:taste-ai' tag, but got: {doc_tags}"
-
-        print("✓ Per-item tags correctly stored on document")
-
-    finally:
-        await memory.delete_bank(bank_id, request_context=request_context)
-        print(f"\n=== Cleaned up bank: {bank_id} ===")
-
-
-def test_retain_mission_injected_into_prompt():
-    """Test that retain_mission is injected as a FOCUS section into any extraction mode."""
-    from unittest.mock import MagicMock
-    from hindsight_api.engine.retain.fact_extraction import _build_extraction_prompt_and_schema
-
-    spec = "Focus on technical decisions and architecture choices only."
-
-    # Test with concise mode
-    config = MagicMock()
-    config.retain_extraction_mode = "concise"
-    config.retain_mission = spec
-    config.retain_custom_instructions = None
-    config.retain_extract_causal_links = False
-
-    prompt, _ = _build_extraction_prompt_and_schema(config)
-    assert spec in prompt
-    assert "FOCUS" in prompt
-
-    # retain_mission is present regardless of extraction mode (verbose has its own template, no spec injection)
-    config.retain_extraction_mode = "verbose"
-    prompt_verbose, _ = _build_extraction_prompt_and_schema(config)
-    # verbose uses its own template - spec not injected there
-    assert spec not in prompt_verbose
-
-
-def test_retain_mission_absent_when_not_set():
-    """Test that no FOCUS section appears when retain_mission is not set."""
-    from unittest.mock import MagicMock
-    from hindsight_api.engine.retain.fact_extraction import _build_extraction_prompt_and_schema
-
-    config = MagicMock()
-    config.retain_extraction_mode = "concise"
-    config.retain_mission = None
-    config.retain_custom_instructions = None
-    config.retain_extract_causal_links = False
-
-    prompt, _ = _build_extraction_prompt_and_schema(config)
-    assert "FOCUS" not in prompt
-    assert "retain_mission_section" not in prompt
-
-
-def test_retain_mission_config_loaded_from_env():
-    """Test that retain_mission is loaded from env and is a configurable field."""
-    import os
-    from hindsight_api.config import HindsightConfig, _get_raw_config, clear_config_cache
-
-    original = os.getenv("HINDSIGHT_API_RETAIN_MISSION")
-    try:
-        os.environ["HINDSIGHT_API_RETAIN_MISSION"] = "Only technical decisions."
-        clear_config_cache()
-        config = _get_raw_config()
-        assert config.retain_mission == "Only technical decisions."
-        assert "retain_mission" in HindsightConfig.get_configurable_fields()
-    finally:
-        if original is None:
-            os.environ.pop("HINDSIGHT_API_RETAIN_MISSION", None)
-        else:
-            os.environ["HINDSIGHT_API_RETAIN_MISSION"] = original
-        clear_config_cache()
